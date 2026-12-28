@@ -128,7 +128,7 @@
     }
     #detail { font-size: 1.2rem; line-height: 1.35; margin-top: 17px; font-weight: 600 }
     #metrics { margin-top: 16px; font-variant-numeric: tabular-nums }
-    #warning, #question, #manual, #picker {
+    #warning, #question, #manual, #picker, #classCard {
       padding: 17px;
       background: #0003;
       border: 1px solid var(--line);
@@ -136,6 +136,9 @@
       margin: 18px 0;
     }
     #warning { color: #ffe398; border-color: #ffdb7b66; font-weight: 700 }
+    #classTime { font-size: 2rem; font-weight: 850; letter-spacing: -.045em; line-height: 1.05 }
+    #classCard > * + * { margin-top: 7px }
+    textarea { width: 100%; min-height: 90px; border-radius: 13px; border: 1px solid var(--line); background: #0003; color: inherit; font: inherit; font-size: 1rem; padding: 10px 14px; margin-top: 8px }
     .stack > * + * { margin-top: 14px }
     .actions > * { flex: 1 }
     #results {
@@ -222,6 +225,11 @@
       <button id="change" class="small">Change</button>
     </div>
     <p id="warning" role="alert" hidden></p>
+    <section id="classCard" hidden>
+      <p id="className" class="caps"></p>
+      <p id="classTime"></p>
+      <p id="classDetail" class="muted"></p>
+    </section>
     <section id="hero">
       <p id="kind" class="caps" aria-live="polite"></p>
       <h2 id="answer">Checking…</h2>
@@ -281,8 +289,21 @@
       <button class="primary">Save speeds</button>
     </form>
   </details>
+  <details id="classes">
+    <summary>Class times</summary>
+    <form id="classForm" class="stack">
+      <p id="classNote" class="muted" role="status"></p>
+      <label>Setup code
+        <textarea id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste it here"></textarea>
+      </label>
+      <div class="actions">
+        <button class="primary">Save classes</button>
+        <button type="button" id="forget">Remove classes</button>
+      </div>
+    </form>
+  </details>
   <footer>
-    Your location and stop stay on this device. Walking distance includes a 30% detour.
+    Your location, stop and class times stay on this device. Walking distance includes a 30% detour.
     ETAs include a 30-second safety buffer. Don’t sprint into traffic.
     <p id="storageNote"></p>
   </footer>
@@ -335,6 +356,7 @@
   let stop = prefs.stop && S.id(prefs.stop.id) ? prefs.stop : null;
   let route = S.id(prefs.route);
   let manual = demo ? null : S.number(prefs.minutes);
+  let plan = demo ? null : S.setup(read("classes", null));
   let position = null;
   let locationError = "";
   let watch = null;
@@ -374,6 +396,7 @@
   function routeLabel(rid) {
     const r = routes.find(r => r && S.id(r.id) === rid);
     return r && (r.name || r.abbr) ? String(r.name || r.abbr) :
+      rid && plan && plan.route === rid && plan.routeName ? plan.routeName :
       rid ? "Route " + rid : "Any route";
   }
 
@@ -778,6 +801,70 @@
       "No active routes here. Chaos cancelled.");
   };
 
+  const hhmm = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  function classNote(text) {
+    put("classNote", text || (plan ? plan.classes.length + " class times saved. Bus times come from the posted timetable, not live." :
+      "No class times saved."));
+    $("forget").hidden = !plan;
+  }
+
+  function showClass(meters, now) {
+    // Farther than 2.5 km means you aren't walking to this stop from here.
+    const near = meters !== null && meters <= 2500;
+    const p = plan && S.planClass(plan, now, near ? meters / speed.walk : null);
+    $("classCard").hidden = !p;
+    if (!p) return;
+    const c = p.c;
+    const day = c.inDays === 0 ? "" : c.inDays === 1 ? "Tomorrow " :
+      c.day.toLocaleDateString([], c.inDays < 7 ? { weekday: "long" } : { weekday: "short", month: "short", day: "numeric" }) + " ";
+    put("className", c.name + " · " + day + hhmm(c.at) + (c.room ? " · " + c.room : ""));
+    if (p.kind === "NONE") {
+      put("classTime", "No bus gets you there.");
+      put("classDetail", "Nothing left on the timetable before the end of the day.");
+      return;
+    }
+    if (c.later && c.inDays === 0 && meters !== null && !near) {
+      put("classTime", "You’re already out. Walk over.");
+      put("classDetail", "If you do go home, " + (p.kind === "LATE" ? "you’ll be late." : "catch the " + hhmm(p.bus.dep) + " bus back."));
+      return;
+    }
+    const when = p.known ? "eave at " + hhmm(p.leave) : "";
+    put("classTime", p.kind === "LATE" ? "You’ll be " + p.late + " min late." :
+      !p.known ? "Be at the stop by " + hhmm(p.leave) + "." :
+      p.leave <= now ? "Leave now, dumbass." : "L" + when + ", dumbass.");
+    put("classDetail", (p.kind === "LATE" && p.known ? (p.leave <= now ? "Leave now. " : "L" + when + ". ") : "") +
+      "Catch the " + hhmm(p.bus.dep) + " bus, in class around " + hhmm(p.bus.arrive) + "." +
+      (p.kind === "TIGHT" ? " That’s cutting it close." : ""));
+  }
+
+  $("classForm").onsubmit = event => {
+    event.preventDefault();
+    if (demo) return classNote("Exit the demo first.");
+    const raw = S.readCode($("code").value);
+    if (!raw) return classNote("That code doesn’t work. Copy the whole thing.");
+    write("classes", raw);
+    plan = S.setup(raw);
+    $("code").value = "";
+    classNote();
+    if (plan.stop) {
+      if (!stop || stop.id !== plan.stop.id) { manual = null; $("minutes").value = ""; letGo.clear(); write("letGo", []); }
+      stop = stops.find(s => s.id === plan.stop.id) || plan.stop;
+      route = plan.route;
+      savePrefs();
+    }
+    $("classes").open = false;
+    if (stop) closePicker();
+    window.scrollTo(0, 0);
+  };
+  $("forget").onclick = () => {
+    plan = null;
+    if (!demo) write("classes", null);
+    classNote();
+    render();
+  };
+  classNote();
+
   $("walk").value = speed.walk;
   $("sprint").value = speed.sprint;
   $("lazy").checked = lazy;
@@ -818,6 +905,7 @@
     put("routeName", routeLabel(route));
     const meters = S.walkingDistance(position, stop, manual, speed.walk);
     const needsManual = S.distance(position, stop) === null;
+    showClass(meters, now);
     $("manual").hidden = !needsManual || demo;
     put("locationNote", locationError || (!S.point(stop) ?
       "This stop has no coordinates. Enter your walk time." :

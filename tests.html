@@ -208,6 +208,60 @@
   });
   check("demo loops", () => S.demo(60000, now).phase === 0);
 
+  const raw = {
+    stop: { id: 14, name: "The Concourse", lat: 32.602, lng: -85.49 }, route: 1,
+    times: ["1050", "1100", "1110", "1120", "1130", "1440", "bad", "2560"], ride: 20, early: 8,
+    first: "2027-01-06", last: "2027-04-23", off: ["2027-01-18"],
+    classes: [
+      { d: "135", t: "12:00", n: "Déjà vu", r: "Hall 1", w: 11 },
+      { d: "13", t: "15:30", n: "Naps", r: "Hall 2", w: 4 },
+      { d: "24", t: "11:30", n: "Snacks", r: "Hall 3", w: 5, x: ["2027-02-11"] }
+    ]
+  };
+  const pack = o => "SOS1." + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const plan = S.setup(raw);
+  const on = (y, m, d, h, min) => new Date(y, m - 1, d, h, min).getTime();
+  const dep = p => { const d = new Date(p.bus.dep); return d.getHours() * 100 + d.getMinutes(); };
+  check("clock", () => S.clock("0910") === 550 && S.clock("9:10") === null && S.clock("2560") === null);
+  check("setup keeps good times", () => plan.times.length === 6 && plan.stop.id === "14" && plan.route === "1");
+  check("setup rejects junk", () => S.setup({}) === null && S.setup({ times: ["0900"], classes: [] }) === null);
+  check("code round trip", () => S.setup(S.readCode(pack(raw))).classes[0].name === "Déjà vu");
+  check("code survives line breaks", () => !!S.readCode("  " + pack(raw).replace(/(.{40})/g, "$1\n") + "\n"));
+  check("bad code", () => S.readCode("SOS1.abc") === null && S.readCode("") === null && S.readCode(pack(raw).slice(0, -30)) === null);
+  check("before term: first class", () => {
+    const c = S.nextClass(plan, on(2026, 12, 1, 20, 0));
+    return c && S.dateKey(c.day) === "2027-01-06" && c.name === "Déjà vu";
+  });
+  check("picks last good bus", () => {
+    const p = S.planClass(plan, on(2027, 1, 6, 10, 0), 300);
+    return p.kind === "PLAN" && dep(p) === 1120 && p.leave === on(2027, 1, 6, 11, 13);
+  });
+  check("other day, other bus", () => dep(S.planClass(plan, on(2027, 1, 7, 9, 0), 300)) === 1050);
+  check("go inside the slack", () => S.planClass(plan, on(2027, 1, 6, 11, 14), 300).kind === "GO");
+  check("missed it, still on time", () => {
+    const p = S.planClass(plan, on(2027, 1, 7, 10, 50), 300);
+    return p.kind === "TIGHT" && dep(p) === 1100 && p.late === -5;
+  });
+  check("missed it, late", () => {
+    const p = S.planClass(plan, on(2027, 1, 6, 11, 22), 300);
+    return p.kind === "LATE" && dep(p) === 1130 && p.late === 1;
+  });
+  check("no bus left", () => S.planClass(plan, on(2027, 1, 6, 15, 0), 300).kind === "NONE");
+  check("unknown walk", () => {
+    const p = S.planClass(plan, on(2027, 1, 6, 10, 0), null);
+    return !p.known && p.leave === on(2027, 1, 6, 11, 18);
+  });
+  check("second class of the day", () => {
+    const p = S.planClass(plan, on(2027, 1, 6, 12, 0), 300);
+    return p.c.name === "Naps" && p.c.later && dep(p) === 1440;
+  });
+  check("weekend skips to Monday", () => S.nextClass(plan, on(2027, 1, 8, 14, 0)).inDays === 3);
+  check("holiday skipped", () => S.dateKey(S.nextClass(plan, on(2027, 1, 15, 14, 0)).day) === "2027-01-19");
+  check("one class off", () => S.dateKey(S.nextClass(plan, on(2027, 2, 10, 17, 0)).day) === "2027-02-12");
+  check("term over", () => S.nextClass(plan, on(2027, 4, 23, 13, 0)) === null);
+  check("clock change day", () => dep(S.planClass(plan, on(2027, 3, 15, 10, 0), 300)) === 1120);
+
   const result = failed.length ? "FAIL " + failed.join(", ") : "PASS " + count;
   document.title = result;
   document.getElementById("result").textContent = result;

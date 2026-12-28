@@ -206,6 +206,98 @@
     return c;
   }
 
+  // Class mode. Everything here comes from a setup code pasted on the device.
+  function clock(value) {
+    const m = /^([01]\d|2[0-3]):?([0-5]\d)$/.exec(String(value));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+
+  function dateKey(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" +
+      String(d.getDate()).padStart(2, "0");
+  }
+
+  function setup(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const text = v => typeof v === "string" ? v.trim().slice(0, 60) : "";
+    const span = (v, max, fallback) => clamp(number(v) ?? fallback, 0, max);
+    const times = Array.from(new Set((Array.isArray(raw.times) ? raw.times : [])
+      .map(clock).filter(t => t !== null))).sort((a, b) => a - b);
+    const classes = (Array.isArray(raw.classes) ? raw.classes : []).map(c => c && {
+      days: String(c.d || "").replace(/[^0-6]/g, ""), start: clock(c.t),
+      name: text(c.n), room: text(c.r), walk: span(c.w, 60, 5),
+      off: Array.isArray(c.x) ? c.x.map(String) : []
+    }).filter(c => c && c.days && c.start !== null && c.name);
+    const dates = v => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) ? v : "";
+    if (!times.length || !classes.length) return null;
+    const s = raw.stop && id(raw.stop.id) ? {
+      id: id(raw.stop.id), name: text(raw.stop.name) || "Stop " + id(raw.stop.id), routes: [],
+      ...(point(raw.stop) || { lat: null, lng: null })
+    } : null;
+    return { stop: s, route: id(raw.route), routeName: text(raw.routeName), times, classes, ride: span(raw.ride, 120, 20),
+      early: span(raw.early, 60, 8), first: dates(raw.first), last: dates(raw.last),
+      off: (Array.isArray(raw.off) ? raw.off : []).map(dates).filter(Boolean) };
+  }
+
+  function readCode(code) {
+    try {
+      const body = String(code).replace(/\s+/g, "");
+      if (!body.startsWith("SOS1.")) return null;
+      const bin = atob(body.slice(5).replace(/-/g, "+").replace(/_/g, "/"));
+      const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+      const raw = JSON.parse(new TextDecoder().decode(bytes));
+      return setup(raw) ? raw : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function nextClass(plan, now) {
+    const today = new Date(now);
+    let from = 0;
+    if (plan.first && dateKey(today) < plan.first) {
+      const [y, m, d] = plan.first.split("-").map(Number);
+      from = Math.round((new Date(y, m - 1, d, 12) -
+        new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12)) / 86400000);
+    }
+    for (let i = from; i < from + 21; i++) {
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+      const key = dateKey(day);
+      if (plan.last && key > plan.last) return null;
+      if (plan.off.includes(key)) continue;
+      const found = plan.classes
+        .filter(c => c.days.includes(String(day.getDay())) && !c.off.includes(key))
+        .map(c => ({ ...c, day, at: new Date(day.getFullYear(), day.getMonth(), day.getDate(),
+          0, c.start).getTime() }))
+        .filter(c => c.at > now).sort((a, b) => a.at - b.at)[0];
+      if (found) {
+        const first = Math.min(...plan.classes.filter(c => c.days.includes(String(day.getDay())) &&
+          !c.off.includes(key)).map(c => c.start));
+        return { ...found, inDays: i, later: found.start > first };
+      }
+    }
+    return null;
+  }
+
+  // walkSeconds may be null when the walk to the stop is unknown.
+  function planClass(plan, now, walkSeconds) {
+    const c = nextClass(plan, now);
+    if (!c) return null;
+    const walk = walkSeconds === null ? 0 : walkSeconds * 1000;
+    const buses = plan.times.map(m => {
+      const dep = new Date(c.day.getFullYear(), c.day.getMonth(), c.day.getDate(), 0, m).getTime();
+      return { dep, arrive: dep + (plan.ride + c.walk) * 60000 };
+    }).filter(b => b.dep - walk >= now);
+    const good = buses.filter(b => b.arrive <= c.at - plan.early * 60000);
+    const bus = good.length ? good[good.length - 1] : buses[0] || null;
+    if (!bus) return { kind: "NONE", c };
+    // Leave 2 minutes of slack at the stop.
+    const leave = bus.dep - walk - 120000;
+    const late = Math.ceil((bus.arrive - c.at) / 60000);
+    return { kind: good.length ? (leave <= now ? "GO" : "PLAN") : late > 0 ? "LATE" : "TIGHT",
+      c, bus, leave, late, known: walkSeconds !== null };
+  }
+
   function demo(elapsed, now) {
     const t = ((elapsed % 60000) + 60000) % 60000;
     const phase = Math.floor(t / 10000);
@@ -239,6 +331,7 @@
   root.SOS = {
     number, id, clamp, speeds, point, distance, walkingDistance, mergeStops,
     nearest, reportAge, freshness, arrivals, activeRoutes, decide, stabilize,
-    counter, score, skip, demo
+    counter, score, skip, demo,
+    clock, dateKey, setup, readCode, nextClass, planClass
   };
 })(window);
