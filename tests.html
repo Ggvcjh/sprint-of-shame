@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Running tests</title>
+  <style>
+    body { background: #171a21; color: #eee; font: 16px/1.5 monospace; padding: 20px }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere }
+    .pass { color: #88f4b4 }
+    .fail { color: #ff919e }
+  </style>
+</head>
+<body>
+<h1 id="result">Running tests</h1>
+<pre id="log"></pre>
+<script src="logic.js"></script>
+<script>
+(function () {
+  "use strict";
+  const failed = [];
+  let count = 0;
+  function check(name, test) {
+    count++;
+    try {
+      if (!test()) failed.push(name);
+    } catch (e) {
+      failed.push(name + " — " + e.message);
+    }
+  }
+
+  const S = window.SOS;
+  const now = 1797632343000;
+  const eta = { stopID: "14", routeID: 1, minutes: 3 };
+  const vehicle = {
+    equipmentID: "211-404", routeID: 231, inService: 1,
+    load: 12, capacity: 60, receiveTime: now - 10000,
+    minutesToNextStops: [eta]
+  };
+
+  function get(v = vehicle, route = "", time = now) {
+    return S.arrivals([v], 14, route, now, time);
+  }
+
+  function withEta(fields) {
+    return { ...vehicle, minutesToNextStops: [{ ...eta, ...fields }] };
+  }
+
+  function bus(seconds, key = "A") {
+    return { seconds, key, deadline: now + seconds * 1000, age: 0 };
+  }
+
+  function verdict(seconds, meters) {
+    return S.decide([bus(seconds)], meters, 1.4, 4.5).kind;
+  }
+
+  check("null is not zero", () => S.number(null) === null);
+  check("blank is not zero", () => S.number("  ") === null);
+  check("string number", () => S.number("14") === 14);
+  check("infinite number rejected", () => S.number(Infinity) === null);
+  check("zero ID retained", () => S.id(0) === "0");
+  check("missing vehicle list", () => S.arrivals(null, 14, "", now, now).length === 0);
+  check("missing fields", () => get({}).length === 0);
+  check("null vehicle", () => get(null).length === 0);
+  check("null ETA array", () => get({ ...vehicle, minutesToNextStops: null }).length === 0);
+  check("missing minutes", () => get(withEta({ minutes: null })).length === 0);
+  check("negative minutes", () => get(withEta({ minutes: -1 })).length === 0);
+  check("fractional minutes", () => get(withEta({ minutes: 1.5 })).length === 0);
+  check("parked bus", () => get({ ...vehicle, inService: 0 }).length === 0);
+  check("string parked bus", () => get({ ...vehicle, inService: "0" }).length === 0);
+  check("unknown service state", () => get({ ...vehicle, inService: null }).length === 0);
+  check("string service state", () => get({ ...vehicle, inService: "1" }).length === 1);
+  check("string stop ID", () => get().length === 1);
+  check("numeric stop ID", () => get(withEta({ stopID: 14 })).length === 1);
+  check("string route filter", () => get(vehicle, "1").length === 1);
+  check("wrong route", () => get(vehicle, "231").length === 0);
+  check("vehicle route fallback", () => get(withEta({ routeID: null }), "231").length === 1);
+  check("different stop", () => get(withEta({ stopID: 15 })).length === 0);
+  check("report and safety deducted", () => get()[0].seconds === 140);
+  check("countdown between fetches", () => get(vehicle, "", now + 5000)[0].seconds === 135);
+  check("zero minutes retained", () => get(withEta({ minutes: 0 }))[0].seconds === -40);
+  check("future report ignored", () => get({ ...vehicle, receiveTime: now + 60000 })[0].seconds === 150);
+  check("missing report ignored", () => get({ ...vehicle, receiveTime: null })[0].seconds === 150);
+  check("epoch placeholder ignored", () => S.reportAge(0, now) === 0);
+  check("known fullness", () => get()[0].fullness === 20);
+  check("zero capacity unknown", () => get({ ...vehicle, capacity: 0 })[0].fullness === null);
+  check("null load unknown", () => get({ ...vehicle, load: null })[0].fullness === null);
+  check("duplicate ETA", () => get({ ...vehicle, minutesToNextStops: [eta, eta] }).length === 1);
+  check("arrivals sorted", () => get({
+    ...vehicle, minutesToNextStops: [eta, { ...eta, minutes: 1 }]
+  })[0].minutes === 1);
+  check("active routes unique", () => S.activeRoutes([vehicle, vehicle], 14, now, now).length === 1);
+  check("parked route excluded", () => S.activeRoutes([
+    { ...vehicle, inService: 0 }
+  ], 14, now, now).length === 0);
+
+  const stops = [
+    { id: 14, rid: 1, name: "Bellwood", lat: null, lng: null },
+    { id: "14", rid: "2", name: "Bellwood", lat: 32.58, lng: -85.52 },
+    { id: 14, rid: "1" },
+    { id: 16, rid: 2, name: "Arena", lat: 32.59, lng: -85.52 },
+    null, {}
+  ];
+  check("duplicate stops merged", () => S.mergeStops(stops).length === 2);
+  check("merged route IDs", () => S.mergeStops(stops)[0].routes.join() === "1,2");
+  check("coordinates recovered", () => S.mergeStops(stops)[0].lat === 32.58);
+  check("empty stops", () => S.mergeStops(null).length === 0);
+  check("nearest stop first", () => S.nearest(S.mergeStops(stops), stops[1], "")[0].id === "14");
+  check("case insensitive search", () => S.nearest(S.mergeStops(stops), null, "BELL").length === 1);
+  check("zero distance", () => S.distance(stops[1], stops[1]) === 0);
+  check("street multiplier", () => Math.abs(S.distance(
+    { lat: 0, lng: 0 }, { lat: .001, lng: 0 }
+  ) - 144.55) < .1);
+  check("no position", () => S.distance(null, stops[1]) === null);
+  check("invalid coordinates", () => S.point({ lat: 91, lng: 1 }) === null);
+  check("manual walk", () => S.walkingDistance(null, stops[1], 5, 1.4) === 420);
+  check("manual zero", () => S.walkingDistance(null, stops[1], 0, 1.4) === 0);
+  check("no manual input", () => S.walkingDistance(null, stops[1], null, 1.4) === null);
+  check("negative manual input", () => S.walkingDistance(null, stops[1], -1, 1.4) === null);
+  check("position preferred", () => S.walkingDistance(stops[1], stops[1], 5, 1.4) === 0);
+  check("default speeds", () => S.speeds(null, null).walk === 1.4 && S.speeds().sprint === 4.5);
+  check("lower speed limits", () => S.speeds(0, 0).walk === .5 && S.speeds(0, 0).sprint === 2);
+  check("upper speed limits", () => S.speeds(8, 15).walk === 3 && S.speeds(8, 15).sprint === 9);
+
+  check("60 seconds still fresh", () => !S.freshness(now, now + 60000).old);
+  check("old data warning", () => S.freshness(now, now + 61000).old);
+  check("180 seconds still usable", () => !S.freshness(now, now + 180000).expired);
+  check("expired data", () => S.freshness(now, now + 180001).expired);
+  check("no successful fetch", () => S.freshness(null, now).expired);
+  check("stale vehicle report", () => S.decide([
+    { ...bus(40), age: 181 }
+  ], 80, 1.4, 4.5).kind === "STALE");
+  check("no buses", () => S.decide([], 100, 1.4, 4.5).kind === "NO_BUS");
+  check("no location verdict", () => verdict(80, null) === "LOCATION");
+  check("at stop", () => verdict(60, 0) === "HERE");
+  check("30 m boundary", () => verdict(1, 30) === "HERE");
+  check("sit", () => verdict(500, 140) === "SIT");
+  check("leave calculation", () => S.decide([bus(520)], 140, 1.4, 4.5).leave === 360);
+  check("walk", () => verdict(120, 140) === "WALK");
+  check("run", () => verdict(50, 210) === "RUN");
+  check("exact sprint speed", () => verdict(40, 180) === "RUN");
+  check("unreachable", () => verdict(40, 181) === "GIVE_UP");
+  check("zero seconds", () => verdict(0, 100) === "GIVE_UP");
+  check("next catchable after lost bus", () => {
+    const v = S.decide([bus(5), bus(20, "B"), bus(660, "C")], 150, 1.4, 4.5);
+    return v.kind === "GIVE_UP" && v.bus.key === "C" && v.lost.key === "A";
+  });
+  check("first catchable preferred", () =>
+    S.decide([bus(50), bus(660, "B")], 150, 1.4, 4.5).bus.key === "A");
+
+  const state = kind => ({ value: { kind }, pending: null });
+  check("urgent immediate", () => S.stabilize(state("SIT"), { kind: "RUN" }, now).value.kind === "RUN");
+  check("calmer delayed", () => S.stabilize(state("RUN"), { kind: "WALK" }, now).value.kind === "RUN");
+  check("calmer waits full five seconds", () => {
+    const a = S.stabilize(state("RUN"), { kind: "WALK" }, now);
+    return S.stabilize(a, { kind: "WALK" }, now + 4999).value.kind === "RUN";
+  });
+  check("calmer after five seconds", () => {
+    const a = S.stabilize(state("RUN"), { kind: "WALK" }, now);
+    return S.stabilize(a, { kind: "WALK" }, now + 5000).value.kind === "WALK";
+  });
+  check("interruption resets calmer timer", () => {
+    let a = S.stabilize(state("RUN"), { kind: "WALK" }, now);
+    a = S.stabilize(a, { kind: "RUN" }, now + 3000);
+    return S.stabilize(a, { kind: "WALK" }, now + 6000).value.kind === "RUN";
+  });
+  check("expiration immediate", () => S.stabilize(state("RUN"), { kind: "STALE" }, now).value.kind === "STALE");
+  check("counter starts at 100", () => S.counter().dignity === 100);
+  check("failure costs seven", () => S.score(null, false).dignity === 93);
+  check("success adds three", () => S.score(S.score(null, false), true).dignity === 96);
+  check("dignity maximum", () => S.score(null, true).dignity === 100);
+  check("dignity minimum", () => S.score({ dignity: 2 }, false).dignity === 0);
+  check("made and failed", () => {
+    const c = S.score(S.score(null, false), true);
+    return c.made === 1 && c.failed === 1;
+  });
+  check("counter immutable", () => {
+    const c = S.counter();
+    S.score(c, false);
+    return c.failed === 0 && c.dignity === 100;
+  });
+
+  check("all six demo verdicts appear with stabilization", () => {
+    const seen = new Set();
+    let stable = null;
+    for (let t = 0; t < 60000; t += 1000) {
+      const time = now + t;
+      const d = S.demo(t, time);
+      const list = S.arrivals(d.vehicles, d.stop.id, "", time, time);
+      const v = S.decide(list, S.distance(d.position, d.stop), 1.4, 4.5);
+      stable = S.stabilize(stable, v, time);
+      seen.add(stable.value.kind);
+    }
+    return ["SIT", "WALK", "RUN", "GIVE_UP", "HERE", "NO_BUS"].every(k => seen.has(k));
+  });
+  check("lazy never says run", () => {
+    const v = S.decide([{ seconds: 100, key: "a" }], 300, 1.4, 4.5, true);
+    return v.kind === "GIVE_UP" && Math.abs(v.lostNeed - 3) < 1e-9;
+  });
+  check("lazy names next walkable bus", () => {
+    const v = S.decide([{ seconds: 100, key: "a" }, { seconds: 900, key: "b" }], 300, 1.4, 4.5, true);
+    return v.kind === "GIVE_UP" && v.bus.key === "b" && v.action === "SIT" && v.lost.key === "a";
+  });
+  check("lazy still walks", () => S.decide([{ seconds: 230, key: "a" }], 300, 1.4, 4.5, true).kind === "WALK");
+  check("letting go adds dignity", () => {
+    const c = S.skip(S.score(null, false));
+    return c.skipped === 1 && c.dignity === 94 && c.failed === 1;
+  });
+  check("demo loops", () => S.demo(60000, now).phase === 0);
+
+  const result = failed.length ? "FAIL " + failed.join(", ") : "PASS " + count;
+  document.title = result;
+  document.getElementById("result").textContent = result;
+  document.getElementById("result").className = failed.length ? "fail" : "pass";
+  document.getElementById("log").textContent = failed.length ?
+    failed.length + " of " + count + " checks failed.\n" + failed.join("\n") : "";
+})();
+</script>
+</body>
+</html>

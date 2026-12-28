@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171a21" id="theme">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sprint">
+  <meta name="referrer" content="no-referrer">
+  <title>Sprint of Shame</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #171a21;
+      --accent: #d0d3dd;
+      --line: #ffffff29;
+      --muted: #ffffffbd;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+      background: var(--bg);
+      color: #fff;
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      background: var(--bg);
+      -webkit-tap-highlight-color: transparent;
+    }
+    body[data-kind="SIT"] { --bg: #102d57; --accent: #8acbff }
+    body[data-kind="WALK"], body[data-kind="HERE"] {
+      --bg: #0b382e; --accent: #88f4b4
+    }
+    body[data-kind="RUN"] { --bg: #592509; --accent: #ffab59 }
+    body[data-kind="GIVE_UP"] { --bg: #50131e; --accent: #ff919e }
+    main {
+      max-width: 620px;
+      margin: auto;
+      padding: calc(18px + env(safe-area-inset-top))
+        max(20px, env(safe-area-inset-right))
+        calc(24px + env(safe-area-inset-bottom))
+        max(20px, env(safe-area-inset-left));
+    }
+    header, .row, .between, .actions, .bus {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header, .between, .bus { justify-content: space-between }
+    .row, .actions { flex-wrap: wrap }
+    h1, h2, h3, p { margin: 0 }
+    h1, .caps, summary {
+      font-size: .76rem;
+      font-weight: 800;
+      letter-spacing: .11em;
+      text-transform: uppercase;
+    }
+    h1 { line-height: 1.3 }
+    h2 { font-size: 1.6rem; letter-spacing: -.04em }
+    h3 { font-size: 1.1rem }
+    button, input, select {
+      min-height: 46px;
+      border-radius: 13px;
+      border: 1px solid var(--line);
+      font: inherit;
+      font-size: 1rem;
+      color: inherit;
+      background: #ffffff0d;
+      padding: 10px 14px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 650;
+      touch-action: manipulation;
+    }
+    button:active { background: #ffffff28 }
+    button:disabled { opacity: .45 }
+    button.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #11151c;
+      font-weight: 800;
+    }
+    button.small { font-size: .875rem; padding: 9px 12px }
+    button:focus-visible, input:focus-visible, select:focus-visible,
+    summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+    input, select { width: 100%; background: #0003 }
+    option { background: #20232b }
+    label { display: block; font-size: .9rem; font-weight: 600 }
+    label input, label select { margin-top: 8px }
+    [hidden] { display: none !important }
+    .muted, small { color: var(--muted); line-height: 1.45 }
+    .muted { font-size: .9rem }
+    #badge {
+      background: #ffe26d;
+      color: #16130b;
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: .7rem;
+      font-weight: 900;
+      letter-spacing: .08em;
+    }
+    #place { margin-top: 23px; min-width: 0 }
+    #place > div { min-width: 0 }
+    #stopName { overflow-wrap: anywhere; font-size: 1.15rem; font-weight: 750 }
+    #routeName { margin-top: 4px }
+    #hero {
+      min-height: 39vh;
+      min-height: 39svh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 36px 0;
+    }
+    #kind { color: var(--accent); margin-bottom: 13px }
+    #answer {
+      font-size: clamp(2.65rem, 12vw, 5rem);
+      font-weight: 850;
+      letter-spacing: -.065em;
+      line-height: .99;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+    }
+    #detail { font-size: 1.2rem; line-height: 1.35; margin-top: 17px; font-weight: 600 }
+    #metrics { margin-top: 16px; font-variant-numeric: tabular-nums }
+    #warning, #question, #manual, #picker {
+      padding: 17px;
+      background: #0003;
+      border: 1px solid var(--line);
+      border-radius: 19px;
+      margin: 18px 0;
+    }
+    #warning { color: #ffe398; border-color: #ffdb7b66; font-weight: 700 }
+    .stack > * + * { margin-top: 14px }
+    .actions > * { flex: 1 }
+    #results {
+      max-height: 36vh;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    #results button {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      gap: 10px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      background: transparent;
+      border-radius: 0;
+      padding: 13px 5px;
+    }
+    #results button[aria-pressed="true"] { color: var(--accent); background: #ffffff12 }
+    #results small { white-space: nowrap; font-weight: 400 }
+    .bus {
+      padding: 15px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .bus > div { min-width: 0; overflow-wrap: anywhere }
+    .bus strong { font-size: 1.02rem }
+    .bus small { display: block; margin-top: 3px }
+    .bus time { font-size: 1.2rem; font-weight: 750; white-space: nowrap }
+    time, .stats { font-variant-numeric: tabular-nums }
+    #feed { padding: 12px 0 18px }
+    #fun { width: 100% }
+    #funResult { margin-top: 10px }
+    details, #shame {
+      margin-top: 23px;
+      padding-top: 15px;
+      border-top: 1px solid var(--line);
+    }
+    summary { min-height: 46px; cursor: pointer; padding: 14px 0 }
+    .grid, .stats { display: grid; gap: 12px }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .stats { grid-template-columns: repeat(2, 1fr); margin-top: 14px }
+    .stats b { display: block; font-size: 1.9rem; letter-spacing: -.05em }
+    .stats small { font-size: .82rem }
+    footer { padding-top: 20px; font-size: .8rem; color: var(--muted); line-height: 1.5 }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="row">
+      <h1>Sprint of Shame</h1>
+      <span id="badge" hidden>DEMO</span>
+    </div>
+    <button id="demo" class="small">Demo</button>
+  </header>
+
+  <section id="picker" class="stack" hidden>
+    <h2>Where’s your stop?</h2>
+    <p class="muted" id="pickerStatus">Finding stops…</p>
+    <label>Search stops
+      <input type="search" id="search" autocomplete="off" placeholder="Stop name or number">
+    </label>
+    <div id="results" aria-label="Stops"></div>
+    <label>Route
+      <select id="route"><option value="">Any route</option></select>
+    </label>
+    <div class="actions">
+      <button id="cancel">Cancel</button>
+      <button class="primary" id="save" disabled>Save stop</button>
+    </div>
+  </section>
+
+  <div id="dashboard" hidden>
+    <div id="place" class="between">
+      <div>
+        <p id="stopName"></p>
+        <p id="routeName" class="muted"></p>
+      </div>
+      <button id="change" class="small">Change</button>
+    </div>
+    <p id="warning" role="alert" hidden></p>
+    <section id="hero">
+      <p id="kind" class="caps" aria-live="polite"></p>
+      <h2 id="answer">Checking…</h2>
+      <p id="detail"></p>
+      <p id="metrics" class="muted"></p>
+    </section>
+    <section id="manual" class="stack" hidden>
+      <p id="locationNote" class="muted"></p>
+      <label>How many minutes do you walk to the stop?
+        <input id="minutes" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 5">
+      </label>
+      <button id="locate" class="small">Try location again</button>
+    </section>
+    <section id="question" class="stack" hidden>
+      <h2>Did you make it?</h2>
+      <p class="muted" id="whichBus"></p>
+      <div class="actions">
+        <button id="yes" class="primary">Yes, obviously</button>
+        <button id="no">No. Shut up.</button>
+      </div>
+    </section>
+    <section>
+      <h3 class="caps">At your stop</h3>
+      <div id="buses"></div>
+      <p id="feed" class="muted"></p>
+      <button id="fun">Wrong bus for fun ↗</button>
+      <p id="funResult" role="status" class="muted"></p>
+    </section>
+  </div>
+
+  <section id="shame">
+    <div class="between">
+      <h3 class="caps">Shame counter</h3>
+      <button id="reset" class="small">Reset</button>
+    </div>
+    <div class="stats">
+      <div><b id="made">0</b><small>Sprints made</small></div>
+      <div><b id="failed">0</b><small>Sprints failed</small></div>
+      <div><b id="skipped">0</b><small>Let go on purpose</small></div>
+      <div><b id="dignity">100%</b><small>Dignity left</small></div>
+    </div>
+  </section>
+
+  <details id="settings">
+    <summary>Speed settings</summary>
+    <form id="speedForm" class="stack">
+      <div class="grid">
+        <label>Walk · m/s
+          <input type="number" id="walk" min=".5" max="3" step="any" inputmode="decimal" required>
+        </label>
+        <label>Sprint · m/s
+          <input type="number" id="sprint" min="2" max="9" step="any" inputmode="decimal" required>
+        </label>
+      </div>
+      <label class="row"><input type="checkbox" id="lazy" style="width:26px;min-height:26px;margin:0"> I’m not running</label>
+      <p class="muted">Walk 0.5–3 m/s · Sprint 2–9 m/s</p>
+      <button class="primary">Save speeds</button>
+    </form>
+  </details>
+  <footer>
+    Your location and stop stay on this device. Walking distance includes a 30% detour.
+    ETAs include a 30-second safety buffer. Don’t sprint into traffic.
+    <p id="storageNote"></p>
+  </footer>
+</main>
+<script src="logic.js"></script>
+<script>
+(function () {
+  "use strict";
+  const S = window.SOS;
+  const $ = name => document.getElementById(name);
+  const demo = new URLSearchParams(location.search).get("demo") === "1";
+  const start = Date.now();
+  const base = "https://auburn.etaspot.net/service.php?service=get_";
+  const day = 86400000;
+  const memory = Object.create(null);
+
+  function read(key, fallback) {
+    try {
+      const raw = localStorage.getItem("sos." + key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch {
+      return memory[key] ?? fallback;
+    }
+  }
+
+  function write(key, value) {
+    memory[key] = value;
+    try {
+      localStorage.setItem("sos." + key, JSON.stringify(value));
+    } catch {
+      $("storageNote").textContent = "Storage unavailable. Changes may disappear on reload.";
+    }
+  }
+
+  function put(name, value) {
+    const el = $(name);
+    const text = String(value);
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  function node(tag, text) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    return el;
+  }
+
+  const prefs = demo ? {} : read("prefs", {}) || {};
+  let speed = S.speeds(prefs.walk, prefs.sprint);
+  let lazy = demo ? new URLSearchParams(location.search).get("lazy") === "1" : prefs.lazy !== false;
+  let stop = prefs.stop && S.id(prefs.stop.id) ? prefs.stop : null;
+  let route = S.id(prefs.route);
+  let manual = demo ? null : S.number(prefs.minutes);
+  let position = null;
+  let locationError = "";
+  let watch = null;
+  let locationAt = 0;
+  let stops = [];
+  let routes = [];
+  let vehicles = [];
+  let fetchedAt = null;
+  let selected = null;
+  let picking = false;
+  let stable = null;
+  let stats = S.counter(demo ? null : read("stats", null));
+  let attempts = demo ? [] : read("attempts", []);
+  if (!Array.isArray(attempts)) attempts = [];
+  let prompt = null;
+  const letGo = new Map(demo ? [] : (read("letGo", []) || []).filter(e => Array.isArray(e) && Number.isFinite(e[1])));
+  let resetUntil = 0;
+  let lastDemoPhase = -1;
+  let demoRoute = "";
+  const copySeed = Math.floor(Math.random() * 1000);
+
+  function savePrefs() {
+    if (!demo) write("prefs", { stop, route, minutes: manual, lazy, ...speed });
+  }
+
+  function saveAttempts() {
+    if (!demo) write("attempts", attempts);
+  }
+
+  function showStats() {
+    put("made", stats.made);
+    put("failed", stats.failed);
+    put("skipped", stats.skipped);
+    put("dignity", stats.dignity + "%");
+  }
+
+  function routeLabel(rid) {
+    const r = routes.find(r => r && S.id(r.id) === rid);
+    return r && (r.name || r.abbr) ? String(r.name || r.abbr) :
+      rid ? "Route " + rid : "Any route";
+  }
+
+  function routeOptions(preferred) {
+    const select = $("route");
+    select.replaceChildren(new Option("Any route", ""));
+    if (!selected) return;
+    const ids = new Set(selected.routes || []);
+    for (const r of routes) {
+      if (r && Array.isArray(r.stops) && r.stops.some(s => S.id(s) === selected.id)) {
+        if (S.id(r.id)) ids.add(S.id(r.id));
+      }
+    }
+    for (const rid of S.activeRoutes(vehicles, selected.id, fetchedAt, Date.now())) {
+      ids.add(rid);
+    }
+    if (preferred) ids.add(preferred);
+    for (const rid of ids) select.add(new Option(routeLabel(rid), rid));
+    select.value = preferred || "";
+  }
+
+  function showStops() {
+    if (!picking) return;
+    const list = S.nearest(stops, position, $("search").value);
+    const results = $("results");
+    const fragment = document.createDocumentFragment();
+    for (const s of list) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(!!selected && selected.id === s.id));
+      button.append(node("span", s.name));
+      button.append(node("small", s.distance === null ? "#" + s.id : Math.round(s.distance) + " m"));
+      button.onclick = () => {
+        selected = stops.find(item => item.id === s.id);
+        routeOptions(stop && stop.id === s.id ? route : "");
+        $("save").disabled = false;
+        for (const child of results.children) child.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", "true");
+        put("pickerStatus", "Selected " + s.name);
+      };
+      fragment.append(button);
+    }
+    results.replaceChildren(fragment);
+    let message = position ? "Nearest first." : "Search by name or number.";
+    if (!stops.length) message = jobs.stops.failed ? "Couldn’t load stops. Retrying…" : "Loading stops…";
+    else if (!list.length) message = "No matching stops.";
+    else if (selected) message = "Selected " + selected.name;
+    put("pickerStatus", message);
+  }
+
+  function openPicker() {
+    picking = true;
+    selected = stop;
+    $("search").value = "";
+    $("picker").hidden = false;
+    $("dashboard").hidden = true;
+    $("cancel").hidden = !stop;
+    $("save").disabled = !selected;
+    routeOptions(route);
+    showStops();
+  }
+
+  function closePicker() {
+    picking = false;
+    $("picker").hidden = true;
+    $("dashboard").hidden = false;
+    stable = null;
+    render();
+  }
+
+  $("search").oninput = showStops;
+  $("change").onclick = openPicker;
+  $("cancel").onclick = closePicker;
+  $("save").onclick = () => {
+    if (!selected) return;
+    if (!stop || stop.id !== selected.id) {
+      manual = null;
+      $("minutes").value = "";
+    }
+    letGo.clear();
+    if (!demo) write("letGo", []);
+    stop = selected;
+    route = $("route").value;
+    if (demo) demoRoute = route;
+    put("funResult", "");
+    savePrefs();
+    closePicker();
+  };
+
+  function stopLocation() {
+    if (watch !== null && navigator.geolocation) navigator.geolocation.clearWatch(watch);
+    watch = null;
+  }
+
+  function startLocation() {
+    if (demo || document.hidden || watch !== null) return;
+    if (!navigator.geolocation) {
+      locationError = "Location isn’t available. Enter your walk time.";
+      return;
+    }
+    locationError = "";
+    try {
+      watch = navigator.geolocation.watchPosition(p => {
+        const first = !position;
+        position = S.point({ lat: p.coords.latitude, lng: p.coords.longitude });
+        locationAt = Date.now();
+        locationError = "";
+        if (first && picking) showStops();
+        render();
+      }, error => {
+        const had = !!position;
+        if (error.code === 1 || Date.now() - locationAt > 60000) position = null;
+        locationError = error.code === 1
+          ? "Location is off. Enter your walk time."
+          : "Can’t find you. Enter your walk time.";
+        if (error.code === 1) stopLocation();
+        if (had && !position) showStops();
+        render();
+      }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+    } catch {
+      locationError = "Location isn’t available. Enter your walk time.";
+    }
+  }
+
+  $("locate").onclick = () => {
+    stopLocation();
+    startLocation();
+    render();
+  };
+  $("minutes").value = manual ?? "";
+  $("minutes").oninput = () => {
+    const n = S.number($("minutes").value);
+    manual = n !== null && n >= 0 ? n : null;
+    savePrefs();
+    render();
+  };
+
+  const jobs = {};
+  for (const kind of ["stops", "routes", "vehicles"]) {
+    jobs[kind] = { busy: false, due: 0, failures: 0, failed: false };
+  }
+
+  function accept(kind, data, time) {
+    if (kind === "vehicles") {
+      vehicles = data;
+      fetchedAt = time;
+    } else if (kind === "stops") {
+      stops = S.mergeStops(data);
+      if (stop) {
+        stop = stops.find(s => s.id === stop.id) || stop;
+        savePrefs();
+      }
+      if (selected) selected = stops.find(s => s.id === selected.id) || selected;
+    } else {
+      routes = data.filter(r => r && S.id(r.id));
+    }
+    if (picking) {
+      if (kind === "stops") showStops();
+      if (document.activeElement !== $("route")) routeOptions($("route").value);
+    }
+  }
+
+  async function request(kind) {
+    const job = jobs[kind];
+    if (demo || document.hidden || job.busy || Date.now() < job.due) return;
+    job.busy = true;
+    const controller = new AbortController();
+    job.controller = controller;
+    job.hidden = false;
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const started = Date.now();
+    try {
+      const suffix = kind === "vehicles" ? "&includeETAData=1&orderedETAArray=1" : "";
+      const response = await fetch(base + kind + suffix, {
+        signal: controller.signal, cache: "no-store", credentials: "omit",
+        referrerPolicy: "no-referrer"
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = (await response.json())["get_" + kind];
+      if (!Array.isArray(data) || (kind !== "vehicles" && !data.length)) throw new Error("Invalid response");
+      const time = Date.now();
+      job.failed = false;
+      job.failures = 0;
+      job.due = kind === "vehicles" ? started + 15000 : time + day;
+      if (kind !== "vehicles") write(kind, { time, data });
+      accept(kind, data, kind === "vehicles" ? started : time);
+    } catch {
+      if (job.hidden) { job.due = 0; return; }
+      job.failed = true;
+      job.due = Date.now() + [15000, 30000, 60000][Math.min(job.failures, 2)];
+      job.failures++;
+      if (kind === "stops") showStops();
+    } finally {
+      clearTimeout(timer);
+      job.busy = false;
+      render();
+    }
+  }
+
+  function poll() {
+    if (demo || document.hidden) return;
+    for (const kind of Object.keys(jobs)) request(kind);
+  }
+
+  function loadCache() {
+    for (const kind of ["stops", "routes"]) {
+      const cache = read(kind, null);
+      if (!cache || !Array.isArray(cache.data) || S.number(cache.time) === null) continue;
+      const age = Date.now() - cache.time;
+      if (age < 0) continue;
+      accept(kind, cache.data, cache.time);
+      jobs[kind].due = cache.time + day;
+    }
+  }
+
+  const lines = {
+    SIT: ["Sit your ass down.", "Relax, speed demon.", "Stay on your ass."],
+    WALK: ["Walk. Now.", "On your feet. Go.", "Get moving, genius."],
+    RUN: ["RUN, KING", "MOVE YOUR ASS", "HAUL ASS"],
+    GIVE_UP: ["Give up.", "That one’s gone.", "You blew it."],
+    HERE: ["You’re here.", "Look at you. On time.", "You made it here."],
+    NO_BUS: ["No buses. Go back to bed.", "No buses. Nap time.", "No buses. You’re free."]
+  };
+
+  function minuteText(seconds) {
+    if (seconds <= 0) return "due now";
+    if (seconds < 60) return "in under a minute";
+    return "in " + Math.ceil(seconds / 60) + " min";
+  }
+
+  function countdown(seconds) {
+    if (seconds <= 0) return "Due now";
+    const n = Math.ceil(seconds);
+    return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  }
+
+  function showVerdict(v, meters, now) {
+    const kind = v.kind;
+    const bus = v.bus;
+    const seconds = bus ? (bus.deadline - now) / 1000 : 0;
+    let answer = lines[kind] ? lines[kind][copySeed % lines[kind].length] : "";
+    let detail = "";
+    let label = kind.replace("_", " ");
+    if (kind === "SIT") {
+      const leave = seconds - meters / speed.walk - 60;
+      detail = leave >= 60 ? "Leave in " + Math.floor(leave / 60) + " min." :
+        leave > 0 ? "Leave in " + Math.ceil(leave) + " s." : "Leave now.";
+    } else if (kind === "WALK") {
+      detail = "Bus " + minuteText(seconds) + ".";
+    } else if (kind === "RUN") {
+      const needed = seconds > 0 ? meters / seconds : v.needed;
+      answer = (Math.ceil(needed * 10) / 10).toFixed(1) + " m/s. " + answer;
+      detail = "Bus " + minuteText(seconds) + ".";
+    } else if (kind === "GIVE_UP") {
+      detail = bus ? "Next one’s " + minuteText(seconds) + "." : "No catchable bus in sight.";
+      if (bus && v.action === "RUN") detail += " Run at " +
+        (Math.ceil(v.needed * 10) / 10).toFixed(1) + " m/s.";
+      if (bus && v.action === "WALK") detail += " Walk now.";
+      if (bus && v.action === "SIT") {
+        const leave = seconds - meters / speed.walk - 60;
+        if (leave >= 60) detail += " Leave in " + Math.floor(leave / 60) + " min.";
+      }
+      if (lazy && v.lostNeed && v.lostNeed <= 9.99) {
+        answer = "You’d need " + (Math.ceil(v.lostNeed * 10) / 10).toFixed(1) + " m/s. You won’t.";
+      }
+    } else if (kind === "HERE") {
+      detail = "Bus " + minuteText(seconds) + ".";
+    } else if (kind === "LOCATION") {
+      label = "Walk time needed";
+      answer = "How far away are you?";
+      detail = "Share your location or enter your walk time below.";
+    } else if (kind === "STALE") {
+      label = "No live data";
+      answer = "Flying blind.";
+      detail = "Waiting for a fresh bus report.";
+    } else if (kind === "LOADING") {
+      label = "Bus tracker";
+      answer = jobs.vehicles.failed ? "Tracker’s down." : "Checking…";
+      detail = jobs.vehicles.failed ? "Retrying automatically." : "";
+    }
+    document.body.dataset.kind = kind;
+    $("theme").content = getComputedStyle(document.body).getPropertyValue("--bg").trim();
+    put("kind", label);
+    put("answer", answer);
+    put("detail", detail);
+    let metrics = meters === null ? "" : Math.round(meters) + " m · " +
+      Math.ceil(meters / speed.walk / 60) + " min walk";
+    if (!position && meters !== null) metrics += " · manual";
+    put("metrics", metrics);
+  }
+
+  function showBuses(list, fresh) {
+    const fragment = document.createDocumentFragment();
+    for (const b of list) {
+      const row = document.createElement("div");
+      row.className = "bus";
+      const info = document.createElement("div");
+      info.append(node("strong", b.route ? routeLabel(b.route) : "Campus bus"));
+      const bits = [];
+      if (b.bus) bits.push("Bus " + b.bus);
+      if (b.fullness !== null) bits.push(b.fullness + "% full");
+      if (b.age > 60) bits.push("Report " + Math.floor(b.age) + " s old");
+      if (bits.length) info.append(node("small", bits.join(" · ")));
+      row.append(info, node("time", b.age > 180 ? "Expired" : countdown(b.seconds)));
+      fragment.append(row);
+    }
+    $("buses").replaceChildren(fragment);
+    let message = fresh.age === null ? "Waiting for the tracker…" :
+      "Updated " + Math.floor(fresh.age) + " s ago";
+    if (demo) message = "Simulated arrivals · 60-second loop";
+    else if (jobs.vehicles.failed) message += " · Fetch failed, retrying";
+    else if (!list.length && !fresh.expired) message += " · No listed arrivals";
+    put("feed", message);
+  }
+
+  function trackRuns(v, list, now) {
+    let changed = false;
+    // Lazy mode: a bus you could have sprinted for and let go. Counts once its time has passed.
+    const before = JSON.stringify([...letGo]);
+    if (!lazy) letGo.clear();
+    if (lazy && v && v.kind === "GIVE_UP" && v.lost && v.lostNeed && v.lostNeed <= speed.sprint) {
+      letGo.set(v.lost.key, Math.round(v.lost.deadline / 1000) * 1000);
+    }
+    if (v && v.bus) letGo.delete(v.bus.key);
+    for (const [key, deadline] of letGo) {
+      if (deadline > now) continue;
+      letGo.delete(key);
+      if (now - deadline > 3600000) continue;
+      stats = S.skip(stats);
+      if (!demo) write("stats", stats);
+      showStats();
+    }
+    if (!demo && JSON.stringify([...letGo]) !== before) write("letGo", [...letGo]);
+    const keep = attempts.filter(a => a && Number.isFinite(a.deadline) &&
+      now - a.deadline < day);
+    if (keep.length !== attempts.length) changed = true;
+    attempts = keep;
+    for (const a of attempts) {
+      if (a.done || a.deadline <= now) continue;
+      const match = list.find(b => b.key === a.key &&
+        Math.abs(b.deadline - a.deadline) < 120000);
+      if (match && Math.abs(match.deadline - a.deadline) >= 1000) {
+        a.deadline = match.deadline;
+        changed = true;
+      }
+    }
+    if (v && v.kind === "RUN" && v.bus && v.bus.deadline > now) {
+      const b = v.bus;
+      const exists = attempts.some(a => a.key === b.key &&
+        Math.abs(a.deadline - b.deadline) < 120000);
+      if (!exists) {
+        attempts.push({
+          key: b.key, deadline: b.deadline, done: false,
+          label: (b.route ? routeLabel(b.route) : "Campus bus") +
+            (b.bus ? " · Bus " + b.bus : "")
+        });
+        changed = true;
+      }
+    }
+    if (changed) saveAttempts();
+    prompt = attempts.find(a => !a.done && a.deadline <= now) || null;
+    $("question").hidden = !prompt;
+    if (prompt) put("whichBus", prompt.label);
+  }
+
+  function answerQuestion(made) {
+    if (!prompt || prompt.done) return;
+    prompt.done = true;
+    stats = S.score(stats, made);
+    if (!demo) write("stats", stats);
+    saveAttempts();
+    showStats();
+    render();
+  }
+
+  $("yes").onclick = () => answerQuestion(true);
+  $("no").onclick = () => answerQuestion(false);
+  $("reset").onclick = () => {
+    if (Date.now() < resetUntil) {
+      stats = S.counter();
+      attempts = [];
+      saveAttempts();
+      letGo.clear();
+      if (!demo) { write("letGo", []); write("stats", stats); }
+      prompt = null;
+      $("question").hidden = true;
+      showStats();
+      resetUntil = 0;
+      put("reset", "Reset");
+    } else {
+      resetUntil = Date.now() + 5000;
+      put("reset", "Tap to confirm");
+    }
+  };
+
+  $("fun").onclick = () => {
+    const now = Date.now();
+    const choices = S.freshness(fetchedAt, now).expired ? [] :
+      S.activeRoutes(vehicles, stop.id, fetchedAt, now);
+    const pick = choices[Math.floor(Math.random() * choices.length)];
+    put("funResult", pick ? "Your terrible idea today: " + routeLabel(pick) + "." :
+      "No active routes here. Chaos cancelled.");
+  };
+
+  $("walk").value = speed.walk;
+  $("sprint").value = speed.sprint;
+  $("lazy").checked = lazy;
+  $("speedForm").onsubmit = event => {
+    event.preventDefault();
+    speed = S.speeds($("walk").value, $("sprint").value);
+    $("walk").value = speed.walk;
+    $("sprint").value = speed.sprint;
+    lazy = $("lazy").checked;
+    savePrefs();
+    $("settings").open = false;
+    stable = null;
+    render();
+  };
+
+  function updateDemo(now) {
+    const data = S.demo(now - start, now);
+    if (lastDemoPhase === 5 && data.phase === 0) attempts = attempts.filter(a => !a.done);
+    lastDemoPhase = data.phase;
+    stop = data.stop;
+    stops = [stop];
+    position = data.position;
+    vehicles = data.vehicles;
+    route = demoRoute;
+    fetchedAt = now;
+  }
+
+  function render() {
+    if (document.hidden) return;
+    const now = Date.now();
+    if (resetUntil && now >= resetUntil) {
+      resetUntil = 0;
+      put("reset", "Reset");
+    }
+    if (demo) updateDemo(now);
+    if (!stop || picking) return;
+    put("stopName", stop.name);
+    put("routeName", routeLabel(route));
+    const meters = S.walkingDistance(position, stop, manual, speed.walk);
+    const needsManual = S.distance(position, stop) === null;
+    $("manual").hidden = !needsManual || demo;
+    put("locationNote", locationError || (!S.point(stop) ?
+      "This stop has no coordinates. Enter your walk time." :
+      "Waiting for location. You can enter your walk time instead."));
+
+    const fresh = S.freshness(fetchedAt, now);
+    const list = S.arrivals(vehicles, stop.id, route, fetchedAt, now);
+    const newest = list.length ? Math.min(...list.map(b => b.age)) : fresh.age;
+    const age = Math.max(fresh.age ?? 0, newest ?? 0);
+    $("warning").hidden = age <= 60;
+    if (age > 60) put("warning", "Old data, don’t trust me · " + Math.floor(age) + " s old");
+
+    let next;
+    if (fetchedAt === null) next = { kind: "LOADING" };
+    else if (fresh.expired || age > 180) next = { kind: "STALE" };
+    else next = S.decide(list, meters, speed.walk, speed.sprint, lazy);
+    stable = S.stabilize(stable, next, now);
+    // While a calmer verdict waits its 5 s, keep the shown bus time up to date.
+    if (stable.pending && stable.value.bus) {
+      const same = list.find(b => b.key === stable.value.bus.key &&
+        Math.abs(b.deadline - stable.value.bus.deadline) < 120000);
+      if (same) stable = { ...stable, value: { ...stable.value, bus: same } };
+    }
+    const v = stable.value;
+    showVerdict(v, meters, now);
+    showBuses(list, fresh);
+    trackRuns(next, fresh.expired ? [] : list, now);
+  }
+
+  $("demo").onclick = () => {
+    const url = new URL(location.href);
+    if (demo) url.searchParams.delete("demo");
+    else url.searchParams.set("demo", "1");
+    location.replace(url.href);
+  };
+
+  if (demo) {
+    $("badge").hidden = false;
+    put("demo", "Exit demo");
+    routes = [{ id: 1, name: "Campus Loop" }, { id: 2, name: "Tiger Express" }];
+    updateDemo(start);
+  } else {
+    loadCache();
+    startLocation();
+    poll();
+  }
+  showStats();
+  if (!stop) openPicker();
+  else closePicker();
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      for (const job of Object.values(jobs)) {
+        if (job.busy) { job.hidden = true; job.controller.abort(); }
+      }
+      stopLocation();
+      stable = null;
+    } else {
+      if (!demo && Date.now() - locationAt > 30000) position = null;
+      startLocation();
+      poll();
+      render();
+    }
+  });
+  setInterval(() => {
+    if (document.hidden) return;
+    poll();
+    render();
+  }, 1000);
+})();
+</script>
+</body>
+</html>
